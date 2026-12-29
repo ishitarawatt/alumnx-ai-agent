@@ -17,7 +17,7 @@ export async function startApp(port: number) {
       GEMINI_API_KEY: "test-gemini-key",
       GEMINI_BASE_URL: gemini.url,
       ALUMNX_MCP_URL: portal.url,
-      SESSION_SECRET: "test-session-secret",
+      SESSION_SECRET: "",
       DASHBOARD_PASSWORD: "test-dashboard",
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
       POSTGRES_URL: "",

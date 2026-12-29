@@ -71,6 +71,10 @@ CREATE TABLE IF NOT EXISTS ai_labels (
   answered boolean NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS settings (
+  key text PRIMARY KEY,
+  value text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS kb_vectors (
   hash text NOT NULL,
   model text NOT NULL,

@@ -28,11 +28,9 @@ export const config = {
   get databaseCa() {
     return process.env.DATABASE_CA_CERT;
   },
+  /** Optional. Without it, a random secret is created once and kept in the database. */
   get sessionSecret() {
-    const secret = process.env.SESSION_SECRET;
-    if (secret) return secret;
-    if (process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET is not set");
-    return "dev-only-secret";
+    return process.env.SESSION_SECRET ?? "";
   },
   get dashboardPassword() {
     return process.env.DASHBOARD_PASSWORD ?? "";

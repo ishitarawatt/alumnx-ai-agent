@@ -41,7 +41,6 @@ npm run dev                  # http://localhost:3000
 | --- | --- |
 | `GEMINI_API_KEY` | Gemini key |
 | `ALUMNX_MCP_URL` | Your personal link from alumnx.com/jobs > Connect through MCP |
-| `SESSION_SECRET` | Any long random text, signs the cookies |
 | `DASHBOARD_PASSWORD` | Opens `/dashboard` |
 | `DATABASE_URL` | Postgres, needed only when deployed |
 
@@ -49,7 +48,7 @@ npm run dev                  # http://localhost:3000
 
 1. Import this repository in Vercel.
 2. In the project, open Storage and create a Neon Postgres database. This sets `DATABASE_URL`.
-3. Add the other four variables, then deploy. Tables are created on first use.
+3. Add the other three variables, then deploy. Tables are created on first use.
 4. Open `/api/health`. It says which settings are in place, without showing any value.
 
 ## Tests

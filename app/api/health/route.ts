@@ -17,7 +17,6 @@ export async function GET() {
     gemini_key: config.geminiKey ? "set" : "missing",
     jobs_portal_link: config.mcpUrl ? "set" : "missing",
     dashboard_password: config.dashboardPassword ? "set" : "missing",
-    session_secret: process.env.SESSION_SECRET ? "set" : "missing",
   };
   const ok = Object.values(checks).every((v) => v === "ok" || v === "set");
   return Response.json({ ok, ...checks }, { status: ok ? 200 : 503 });

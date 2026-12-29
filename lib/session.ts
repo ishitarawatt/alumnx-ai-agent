@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { config } from "./config";
 import { query } from "./db";
@@ -11,7 +11,27 @@ const USER_COOKIE = "uid";
 const ADMIN_COOKIE = "dash";
 const YEAR = 60 * 60 * 24 * 365;
 
-const sign = (value: string) => createHmac("sha256", config.sessionSecret).update(value).digest("base64url");
+let secret: Promise<string> | undefined;
+
+/** Uses SESSION_SECRET if set. Otherwise the first request creates one that every instance then shares. */
+function sessionSecret(): Promise<string> {
+  secret ??= loadSecret().catch((error) => {
+    secret = undefined;
+    throw error;
+  });
+  return secret;
+}
+
+async function loadSecret(): Promise<string> {
+  if (config.sessionSecret) return config.sessionSecret;
+  await query("INSERT INTO settings (key, value) VALUES ('session_secret', $1) ON CONFLICT (key) DO NOTHING", [
+    randomBytes(32).toString("base64url"),
+  ]);
+  const [row] = await query<{ value: string }>("SELECT value FROM settings WHERE key = 'session_secret'");
+  return row.value;
+}
+
+const sign = async (value: string) => createHmac("sha256", await sessionSecret()).update(value).digest("base64url");
 
 export function safeEqual(a: string, b: string): boolean {
   const x = createHmac("sha256", "compare").update(a).digest();
@@ -19,14 +39,14 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(x, y);
 }
 
-export const seal = (value: string) => `${value}.${sign(value)}`;
+const seal = async (value: string) => `${value}.${await sign(value)}`;
 
-export function unseal(token: string | undefined): string | null {
+async function unseal(token: string | undefined): Promise<string | null> {
   if (!token) return null;
   const dot = token.lastIndexOf(".");
   if (dot < 1) return null;
   const value = token.slice(0, dot);
-  return safeEqual(token.slice(dot + 1), sign(value)) ? value : null;
+  return safeEqual(token.slice(dot + 1), await sign(value)) ? value : null;
 }
 
 const cookieOptions = (maxAge: number) => ({
@@ -43,8 +63,8 @@ export async function currentUser(): Promise<string | null> {
 
 export async function requireUser(): Promise<string> {
   const jar = await cookies();
-  const id = unseal(jar.get(USER_COOKIE)?.value) ?? randomUUID();
-  jar.set(USER_COOKIE, seal(id), cookieOptions(YEAR));
+  const id = (await unseal(jar.get(USER_COOKIE)?.value)) ?? randomUUID();
+  jar.set(USER_COOKIE, await seal(id), cookieOptions(YEAR));
   await query("INSERT INTO users (id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
   return id;
 }
@@ -54,7 +74,7 @@ export async function forgetUserCookie() {
 }
 
 export async function isAdmin(): Promise<boolean> {
-  const value = unseal((await cookies()).get(ADMIN_COOKIE)?.value);
+  const value = await unseal((await cookies()).get(ADMIN_COOKIE)?.value);
   if (!value?.startsWith("admin:")) return false;
   return Number(value.slice(6)) > Date.now();
 }
@@ -62,5 +82,5 @@ export async function isAdmin(): Promise<boolean> {
 export async function startAdminSession() {
   const hours = 12;
   const expires = Date.now() + hours * 3_600_000;
-  (await cookies()).set(ADMIN_COOKIE, seal(`admin:${expires}`), cookieOptions(hours * 3600));
+  (await cookies()).set(ADMIN_COOKIE, await seal(`admin:${expires}`), cookieOptions(hours * 3600));
 }
