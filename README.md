@@ -4,8 +4,8 @@ A WhatsApp-style assistant for Alumnx AI Labs. It answers questions about the pr
 
 Built by Ishita Rawat for the FDE Talent Hunt.
 
-- **Live app:** _add link_
-- **Dashboard:** _add link_ + `/dashboard`, password in the submission form
+- **Live app:** https://alumnx-ai-agent.vercel.app
+- **Dashboard:** https://alumnx-ai-agent.vercel.app/dashboard, password in the submission form
 - **Video:** _add link_
 
 ![Architecture](docs/architecture.png)
