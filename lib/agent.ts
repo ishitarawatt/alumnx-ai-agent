@@ -1,9 +1,9 @@
 import type { Content, FunctionDeclaration, Part } from "@google/genai";
 import { FunctionCallingConfigMode } from "@google/genai";
 import { config, LIMITS } from "./config";
-import { unsupportedFacts } from "./grounding";
+import { feesOnWrongPlan, pricesOnlyTheUserSaid, readPlans, unsupportedFacts } from "./grounding";
 import { recommendJobs, searchJobs } from "./jobs";
-import { searchKnowledgeBase } from "./kb";
+import { knowledgeBase, searchKnowledgeBase } from "./kb";
 import { generate, LOW_THINKING, type UsageMeter } from "./llm";
 import { addFact, type Conversation, type HistoryMessage, type UserMemory } from "./store";
 import type { JobResults, ResumeProfile, Source } from "./types";
@@ -103,13 +103,11 @@ type RunOptions = {
 export async function runAgent({ userId, memory, conversation, history, message, usage, onStatus }: RunOptions): Promise<AgentReply> {
   const contents: Content[] = [...history.map(toContent), { role: "user", parts: [{ text: message }] }];
   const sources = new Map<string, string>();
-  const evidence: string[] = [
-    message,
-    ...history.map((h) => h.content),
-    conversation.summary,
-    JSON.stringify(memory),
-    `${today()} support@alumnx.com +91 99490 14298`,
-  ];
+  const document = knowledgeBase().chunks.map((c) => c.text).join("\n");
+  const plans = readPlans(document);
+  // The chat may be repeated back, but it never proves a price: the visitor could have typed it.
+  const chat = [message, ...history.map((h) => h.content), conversation.summary, JSON.stringify(memory)];
+  const evidence: string[] = [`${today()} support@alumnx.com +91 99490 14298`];
   let jobResults: JobResults | undefined;
   let corrected = false;
 
@@ -154,8 +152,15 @@ export async function runAgent({ userId, memory, conversation, history, message,
       continue;
     }
 
-    const unsupported = unsupportedFacts(text, evidence.join("\n"));
-    if (unsupported.length && !corrected && !lastRound) {
+    const wrongPlan = feesOnWrongPlan(text, plans);
+    const unsupported = [
+      ...new Set([
+        ...unsupportedFacts(text, [...evidence, ...chat].join("\n")),
+        ...pricesOnlyTheUserSaid(text, [...evidence, document].join("\n")),
+      ]),
+    ];
+    const failed = unsupported.length + wrongPlan.length > 0;
+    if (failed && !corrected && !lastRound) {
       corrected = true;
       usage.relabelLast("plan");
       onStatus("Double-checking the details");
@@ -163,12 +168,17 @@ export async function runAgent({ userId, memory, conversation, history, message,
         response.candidates![0].content!,
         {
           role: "user",
-          parts: [{ text: `Automatic check, not from the user: these details are not in the tool results: ${unsupported.join(", ")}. Search again if needed, then rewrite the reply using only details you can find in the results. Do not mention this check.` }],
+          parts: [{ text: [
+            "Automatic check, not from the user.",
+            unsupported.length ? `These details are not in the tool results: ${unsupported.join(", ")}.` : "",
+            wrongPlan.length ? `Fees on the wrong program: ${wrongPlan.join("; ")}.` : "",
+            "Search again if needed, then rewrite the reply using only details you can find in the results, with each fee next to its own program. Do not mention this check.",
+          ].filter(Boolean).join(" ") }],
         },
       );
       continue;
     }
-    if (unsupported.length) {
+    if (failed) {
       return {
         text: "I don't have a confirmed answer to that, and I don't want to give you a wrong detail. The team can help at support@alumnx.com or on WhatsApp at +91 99490 14298.",
         sources: [],

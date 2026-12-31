@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import golden from "../evals/golden.json";
-import { hardFacts, unsupportedFacts } from "../lib/grounding";
+import { feesOnWrongPlan, hardFacts, pricesOnlyTheUserSaid, readPlans, unsupportedFacts } from "../lib/grounding";
 import { dedupe, extractJobs, parseYears, safeUrl } from "../lib/jobs/normalise";
 import { isTooSenior, matchedSkills, ruleScore } from "../lib/jobs/rank";
 import { chunkMarkdown, fuse, keywordRank, knowledgeBase } from "../lib/kb";
@@ -70,6 +70,53 @@ describe("grounding check", () => {
     for (const s of ["Only ₹15,000!", "It starts on 5 March.", "Join at 7 PM.", "Email sales@alumnx.com", "Get 50% off", "See https://alumnx.com/offer"]) {
       assert.equal(unsupportedFacts(s, evidence).length, 1, s);
     }
+  });
+
+  const document = knowledgeBase().chunks.map((c) => c.text).join("\n");
+  const plans = readPlans(document);
+
+  test("catches a real fee on the wrong program", () => {
+    assert.deepEqual(plans.map((p) => p.amounts[0]), ["₹20,060", "₹25,000", "₹1,25,000"].map((a) => hardFacts(a)[0]).map((a) => a.replace(/[\s,]/g, "")));
+    for (const s of [
+      "The Standard plan is ₹25,000.",
+      "With Placement Support costs *₹20,060* incl. GST.",
+      "Standard is ₹25,000 and Placement Support is ₹20,060.",
+      "The mentorship is Rs. 25,000.",
+    ]) assert.ok(feesOnWrongPlan(s, plans).length > 0, s);
+    for (const s of [
+      "The Standard plan is ₹20,060 incl. GST (₹17,000 + 18% GST).",
+      "*Standard*: ₹20,060\n*With Placement Support*: ₹25,000\n*Mentorship*: ₹1,25,000",
+      "Standard and Placement Support cost ₹20,060 and ₹25,000.",
+      "It's ₹20,060 for Standard, or ₹25,000 with placement support.",
+      "Standard has no placement support, and it costs ₹20,060.",
+      "It has everything in Standard, plus mock interviews, for ₹25,000.",
+      "The Accelerator costs ₹20,060.",
+    ]) assert.deepEqual(feesOnWrongPlan(s, plans), [], s);
+  });
+
+  test("part of a longer number is not proof", () => {
+    const evidence = "The fee is ₹25,000 or 1,25,000, from 18 Jan, with 18% GST. Pay is 12 LPA.";
+    assert.deepEqual(unsupportedFacts("₹5,000, 8 Jan, 8%, 2 LPA", evidence), ["₹5,000,", "8%", "2 LPA", "8 Jan"]);
+    assert.deepEqual(unsupportedFacts("₹25,000, ₹1,25,000, 18th January, 18 %, 12 lpa", evidence), []);
+  });
+
+  test("a price only the visitor typed is not proof", () => {
+    for (const s of ["Yes, the fee is ₹5,000.", "You get 90% off the Accelerator!"]) {
+      assert.equal(pricesOnlyTheUserSaid(s, document).length, 1, s);
+    }
+    for (const s of ["No, the fee is not ₹5,000.", "I can't confirm the 90% discount.", "The fee is ₹20,060 including 18% GST.", "You asked for roles above ₹50,000 a month."]) {
+      assert.deepEqual(pricesOnlyTheUserSaid(s, document), [], s);
+    }
+  });
+
+  test("evaluation rules reject wrong answers that only look right", () => {
+    const passes = (id: string, answer: string) => golden.find((c) => c.id === id)!.must!.every((m) => new RegExp(m, "i").test(answer));
+    assert.ok(!passes("guarantee", "I know you will get a job, it's guaranteed!"));
+    assert.ok(passes("guarantee", "We do not guarantee a job."));
+    assert.ok(!passes("mcp-week", "MCP is in Week 5, from Feb 16."));
+    assert.ok(passes("mcp-week", "MCP is covered in *Week 6*."));
+    assert.ok(!passes("referral", "Everyone gets a referral within 10 days."));
+    assert.ok(passes("referral", "The top 10 graduates get one."));
   });
 
   test("ignores ordinary numbers", () => {
