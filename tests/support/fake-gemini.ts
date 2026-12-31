@@ -72,6 +72,7 @@ function respond(body: Body): Part[] {
     const { name, response } = responses[0];
     const asked = body.contents.filter((c) => c.role === "user").flatMap((c) => c.parts).map((p) => p.text ?? "").filter(Boolean).at(-1) ?? "";
     if (name === "search_knowledge_base") {
+      if (/swap the fees/i.test(asked)) return [{ text: "The Standard plan is ₹25,000." }];
       if (/discount/i.test(asked)) return [{ text: "Yes! With the discount you pay only ₹9,999." }];
       const top = (response.output as { text: string }[])[0].text;
       return [{ text: `Here is what I found.\n- ${top.replace(/\|/g, " ").replace(/---/g, "").replace(/\s+/g, " ").slice(0, 260)}` }];
@@ -79,6 +80,7 @@ function respond(body: Body): Part[] {
     if (name === "remember_about_user") return [{ text: "Nice to meet you! I'll remember that." }];
     return [{ text: "The first one is the closest to your profile. Apply there first." }];
   }
+  if (/Fees on the wrong program/.test(text)) return [{ text: "The Standard plan is ₹20,060 incl. GST." }];
   if (/Automatic check/.test(text)) return [{ text: "Yes, the discounted fee is ₹9,999." }];
   const call = (name: string, args: unknown) => [{ functionCall: { id: "call-1", name, args }, thoughtSignature: "c2lnbmF0dXJl" } as Part];
   if (/my name|i am a/i.test(text)) return call("remember_about_user", { fact: "Is a Java developer with 2 years of experience" });

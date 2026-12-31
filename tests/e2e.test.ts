@@ -106,6 +106,12 @@ describe("chat", () => {
     assert.equal((await forged.fetch(`/api/conversations/${chat}`)).status, 404);
   });
 
+  test("moves a real fee back to the right program", async () => {
+    const { reply } = await asha.say("Please swap the fees");
+    assert.match(reply!.content, /Standard plan is ₹20,060/);
+    assert.doesNotMatch(reply!.content, /25,000/);
+  });
+
   test("survives a busy model by retrying", async () => {
     app.gemini.failNext(1);
     assert.ok((await new Visitor().say("Where is the office?")).reply);

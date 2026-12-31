@@ -66,7 +66,7 @@ The first two need no keys and also run in CI. They prove the plumbing, not the 
 
 **One agent with tools, not many agents.** The job is one conversation with four abilities. More agents would add cost and delay for no gain here. The loop is about 120 lines in [`lib/agent.ts`](lib/agent.ts), with no framework, so every step can be read and metered.
 
-**A fact check in code.** Prompts reduce invented facts but don't stop them. [`lib/grounding.ts`](lib/grounding.ts) pulls every fee, date, time, phone, email and link out of the draft and checks that each one appears in the tool results. If one doesn't, the agent gets one chance to fix it. After that the user is told we don't have a confirmed answer. It uses no tokens. It does not catch a wrong claim that has no number in it, which is what the evaluation is for.
+**A fact check in code.** Prompts reduce invented facts but don't stop them. [`lib/grounding.ts`](lib/grounding.ts) pulls every fee, date, time, phone, email and link out of the draft and checks that each one appears in the tool results. It also checks that a fee sits next to its own program, and that a price or discount isn't accepted only because the visitor typed it. If one doesn't, the agent gets one chance to fix it. After that the user is told we don't have a confirmed answer. It uses no tokens. It does not catch a wrong claim that has no number in it, which is what the evaluation is for.
 
 **Keyword and meaning search together.** Embeddings blur exact things like ₹20,060 or "Week 4", and keywords miss rephrasing. I run both and merge by rank. The document is 46 short sections, so vectors are compared in memory. A vector database would be one more thing to run without being faster.
 
